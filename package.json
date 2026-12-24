@@ -13,7 +13,8 @@
     "db:generate": "drizzle-kit generate --config=src/db/drizzle.config.ts",
     "db:migrate": "drizzle-kit migrate --config=src/db/drizzle.config.ts",
     "secret:generate": "tsx scripts/generate-app-secret.ts --write --gh",
-    "secret:check": "tsx scripts/generate-app-secret.ts --check"
+    "secret:check": "tsx scripts/generate-app-secret.ts --check",
+    "unity:fetch": "node scripts/prepare-unity-webgl.mjs --latest-preview"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -9,7 +9,7 @@ on:
       - "Unity/ProjectSettings/**"
       - "netlify.toml"
       - "package.json"
-      - "bun.lock"
+      - "package-lock.json"
       - "next.config.ts"
       - "public/**"
       - "netlify/database/**"
@@ -28,7 +28,7 @@ on:
       - "Unity/ProjectSettings/**"
       - "netlify.toml"
       - "package.json"
-      - "bun.lock"
+      - "package-lock.json"
       - "next.config.ts"
       - "public/**"
       - "netlify/database/**"
@@ -187,13 +187,14 @@ jobs:
           name: LOBO-Unity-WebGL
           path: public/unity
       - run: node scripts/prepare-unity-webgl.mjs --check
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
         with:
-          bun-version: latest
-      - run: bun install --frozen-lockfile
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - name: Package server-only deterministic archive
         run: |
-          bunx --package=esbuild@0.27.0 esbuild src/lib/archive-engine.ts --bundle --platform=node --format=esm --minify --outfile=/tmp/LOBO-Archive-Engine.mjs
+          npx --yes esbuild@0.27.0 src/lib/archive-engine.ts --bundle --platform=node --format=esm --minify --outfile=/tmp/LOBO-Archive-Engine.mjs
           LOBO_ARCHIVE_ENGINE=/tmp/LOBO-Archive-Engine.mjs node --test scripts/vercel-unity/gateway.test.mjs
           (cd /tmp && sha256sum LOBO-Archive-Engine.mjs > LOBO-Archive-Engine.sha256)
       - name: Create immutable commit-specific package
@@ -232,8 +233,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
+          cache: npm
+      - run: npm ci
       - run: npm install --global netlify-cli@latest
       - name: Publish Next.js with Unity
         env:

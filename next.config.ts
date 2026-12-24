@@ -38,6 +38,47 @@ const nextConfig: NextConfig = {
     }
     return config;
   },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: '/unity', destination: '/unity/index.html' },
+        { source: '/unity/', destination: '/unity/index.html' },
+      ],
+    };
+  },
+  async headers() {
+    return [
+      {
+        source: '/unity/:path*.wasm',
+        headers: [
+          { key: 'Content-Type', value: 'application/wasm' },
+          { key: 'Cache-Control', value: 'public, max-age=3600' },
+        ],
+      },
+      {
+        source: '/unity/:path*.js',
+        headers: [
+          { key: 'Content-Type', value: 'application/javascript' },
+          { key: 'Cache-Control', value: 'public, max-age=3600' },
+        ],
+      },
+      {
+        source: '/unity/:path*.data',
+        headers: [
+          { key: 'Content-Type', value: 'application/octet-stream' },
+          { key: 'Cache-Control', value: 'public, max-age=3600' },
+        ],
+      },
+      {
+        source: '/unity',
+        headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],
+      },
+      {
+        source: '/unity/index.html',
+        headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

@@ -58,7 +58,7 @@ function main() {
       console.log('OK: .env.local zawiera silny APP_SECRET (>= 32 znaków).');
       process.exit(0);
     }
-    console.error('BŁĄD: Brak silnego APP_SECRET w .env.local. Uruchom: bun run secret:generate');
+    console.error('BŁĄD: Brak silnego APP_SECRET w .env.local. Uruchom: npm run secret:generate');
     process.exit(1);
   }
 

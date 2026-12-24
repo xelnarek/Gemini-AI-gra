@@ -6,9 +6,15 @@ import { dirname, join, resolve } from 'node:path';
 const files = ['index.html', 'Build/unity.loader.js', 'Build/unity.framework.js', 'Build/unity.data', 'Build/unity.wasm'];
 const root = resolve('public/unity');
 const manifestName = 'unity-build.json';
-const commit = (process.env.COMMIT_REF || process.env.GITHUB_SHA || execFileSync('git', ['rev-parse', 'HEAD'], {encoding:'utf8'})).trim().toLowerCase();
-if (!/^[a-f0-9]{40}$/.test(commit)) throw Error('A full Git commit SHA is required for a Unity deployment');
+const latestPreview = process.argv.includes('--latest-preview');
 const hash = data => createHash('sha256').update(data).digest('hex');
+
+function resolveCommit() {
+  const raw = (process.env.COMMIT_REF || process.env.GITHUB_SHA || execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' })).trim().toLowerCase();
+  if (!/^[a-f0-9]{40}$/.test(raw)) throw Error('A full Git commit SHA is required for a Unity deployment');
+  return raw;
+}
+
 function regular(path) {
   const stat = lstatSync(path);
   if (!stat.isFile() || stat.size === 0 || stat.isSymbolicLink()) throw Error('Missing or invalid Unity file: '+path);
@@ -25,17 +31,17 @@ function inspect(directory) {
   if (!wasm.subarray(0,4).equals(Buffer.from([0,97,115,109]))) throw Error('Invalid WebAssembly header');
   return result;
 }
-function verify(directory) {
+function verify(directory, expectedCommit) {
   const manifestPath = join(directory,manifestName); regular(manifestPath);
   const manifest = JSON.parse(readFileSync(manifestPath,'utf8'));
-  if (manifest.commit !== commit) throw Error('Unity was built from a different commit');
+  if (manifest.commit !== expectedCommit) throw Error('Unity was built from a different commit');
   const actual = inspect(directory);
   if (actual['cover.jpg'] !== manifest.sha256?.['cover.jpg']) throw Error('Unity cover checksum mismatch');
   for (const file of files) if (manifest.sha256?.[file] !== actual[file]) throw Error('Unity checksum mismatch: '+file);
-  console.log('Verified Unity WebGL for '+commit);
+  console.log('Verified Unity WebGL for '+expectedCommit);
 }
-async function fetchBounded(url,max) {
-  const response = await fetch(url,{signal:AbortSignal.timeout(60000)});
+async function fetchBounded(url,max,headers={}) {
+  const response = await fetch(url,{headers,signal:AbortSignal.timeout(60000)});
   if (!response.ok) throw Error('Required verified Unity release is not available yet: HTTP '+response.status);
   const declared = Number(response.headers.get('content-length'));
   if (declared > max) throw Error('Unity download exceeds limit');
@@ -43,16 +49,8 @@ async function fetchBounded(url,max) {
   if (data.length > max) throw Error('Unity download exceeds limit');
   return data;
 }
-if (process.argv.includes('--stamp')) {
-  writeFileSync(join(root,manifestName),JSON.stringify({commit,sha256:inspect(root)},null,2)+'\n');
-  verify(root);
-} else if (process.argv.includes('--check') || existsSync(root)) {
-  // An existing directory is never silently replaced or passed through stale.
-  verify(root);
-} else {
-  // Direct Netlify builds do not contain the GitHub Actions artifact. Fetch the
-  // immutable, commit-specific public release, never another commit or a fallback.
-  const base = `https://github.com/xelnarek/Lobo-gam-/releases/download/unity-webgl-${commit}/`;
+async function installRelease(commitSha) {
+  const base = `https://github.com/xelnarek/Lobo-gam-/releases/download/unity-webgl-${commitSha}/`;
   const [zip,checksum] = await Promise.all([
     fetchBounded(base+'LOBO-Unity-WebGL.zip',64*1024*1024),
     fetchBounded(base+'LOBO-Unity-WebGL.sha256',1024),
@@ -70,7 +68,44 @@ if (process.argv.includes('--stamp')) {
     const listing=execFileSync('zipinfo',['-l',archive],{encoding:'utf8'});
     if (listing.split('\n').some(line=>/^l[rwx-]/.test(line))) throw Error('Symlinks are forbidden in Unity archives');
     execFileSync('unzip',['-q',archive,'-d',stage]);
-    verify(stage);
+    verify(stage, commitSha);
+    rmSync(root,{recursive:true,force:true});
     renameSync(stage,root);
   } finally { rmSync(temp,{recursive:true,force:true}); }
+}
+
+if (latestPreview) {
+  const manifestPath = join(root, manifestName);
+  if (existsSync(root) && existsSync(manifestPath)) {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    if (typeof manifest.commit === 'string' && /^[a-f0-9]{40}$/.test(manifest.commit)) {
+      verify(root, manifest.commit);
+      process.exit(0);
+    }
+  }
+  const releasesJson = await fetchBounded(
+    'https://api.github.com/repos/xelnarek/Lobo-gam-/releases?per_page=10',
+    1024 * 1024,
+    { Accept: 'application/vnd.github+json', 'User-Agent': 'lobo-unity-preview' }
+  );
+  const releases = JSON.parse(releasesJson.toString('utf8'));
+  const match = Array.isArray(releases)
+    ? releases.find(r => /^unity-webgl-([a-f0-9]{40})$/.test(r?.tag_name ?? '') && Array.isArray(r.assets) && r.assets.some(a => a?.name === 'LOBO-Unity-WebGL.zip'))
+    : null;
+  if (!match) throw Error('No verified Unity WebGL release found on GitHub');
+  const previewCommit = match.tag_name.slice('unity-webgl-'.length);
+  await installRelease(previewCommit);
+} else {
+  const commit = resolveCommit();
+  if (process.argv.includes('--stamp')) {
+    writeFileSync(join(root,manifestName),JSON.stringify({commit,sha256:inspect(root)},null,2)+'\n');
+    verify(root, commit);
+  } else if (process.argv.includes('--check') || existsSync(root)) {
+    // An existing directory is never silently replaced or passed through stale.
+    verify(root, commit);
+  } else {
+    // Direct Netlify builds do not contain the GitHub Actions artifact. Fetch the
+    // immutable, commit-specific public release, never another commit or a fallback.
+    await installRelease(commit);
+  }
 }

@@ -25,30 +25,32 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 24
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
+          node-version: 22
+          cache: npm
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: ESLint
-        run: bun run lint
+        run: npm run lint
 
       - name: TypeScript
-        run: bun run typecheck
+        run: npm run typecheck
 
       - name: Engine regression tests
-        run: bunx --package=tsx@4.20.6 tsx scripts/verify-engine.ts
+        run: npx --yes tsx@4.20.6 scripts/verify-engine.ts
 
       - name: Unit tests
-        run: bunx --package=tsx@4.20.6 tsx --test src/lib/*.test.ts
+        run: npx --yes tsx@4.20.6 --test src/lib/*.test.ts
+
+      - name: Unity hosting validation tests
+        run: node --test scripts/verify-unity-hosting.test.mjs
+
+      - name: Unity structure verification
+        run: node scripts/verify-unity-structure.mjs
 
       - name: Production build
-        run: bun run build
+        run: npm run build
         env:
           GEMINI_API_KEY: ci-build-placeholder
           APP_SECRET: ci-only-build-secret-not-used-for-deployment

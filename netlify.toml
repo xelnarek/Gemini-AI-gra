@@ -1,5 +1,5 @@
 [build]
-  command = "node scripts/prepare-unity-webgl.mjs && bun run build"
+  command = "node scripts/prepare-unity-webgl.mjs && npm run build"
   publish = ".next"
 
 [[headers]]
