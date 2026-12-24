@@ -4,7 +4,12 @@ import { existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, renameSync
 import { dirname, join, resolve } from 'node:path';
 
 const files = ['index.html', 'Build/unity.loader.js', 'Build/unity.framework.js', 'Build/unity.data', 'Build/unity.wasm'];
-const root = resolve('public/unity');
+const dirArgIndex = process.argv.indexOf('--dir');
+const root = resolve(
+  dirArgIndex !== -1 && process.argv[dirArgIndex + 1]
+    ? process.argv[dirArgIndex + 1]
+    : 'public/unity'
+);
 const manifestName = 'unity-build.json';
 const latestPreview = process.argv.includes('--latest-preview');
 const hash = data => createHash('sha256').update(data).digest('hex');

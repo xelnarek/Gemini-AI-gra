@@ -38,14 +38,6 @@ const nextConfig: NextConfig = {
     }
     return config;
   },
-  async rewrites() {
-    return {
-      beforeFiles: [
-        { source: '/unity', destination: '/unity/index.html' },
-        { source: '/unity/', destination: '/unity/index.html' },
-      ],
-    };
-  },
   async headers() {
     return [
       {
