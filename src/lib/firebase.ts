@@ -50,7 +50,7 @@ const firebaseConfig = {
   messagingSenderId:
     process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || appletFirebaseConfig.messagingSenderId,
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || appletFirebaseConfig.appId,
-  databaseId: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID || '',
+  databaseId: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID || appletFirebaseConfig.databaseId || '',
 };
 
 export function isAuthConfigured(): boolean {

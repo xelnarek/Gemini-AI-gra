@@ -1,4 +1,3 @@
-import { getConnectionString, MissingDatabaseConnectionError } from '@netlify/database';
 import { Pool } from 'pg';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from './schema.ts';
@@ -11,12 +10,7 @@ const globalForDb = globalThis as unknown as {
 };
 
 export function netlifyConnection(): string | undefined {
-  try {
-    return getConnectionString();
-  } catch (error) {
-    if (error instanceof MissingDatabaseConnectionError) return undefined;
-    throw error;
-  }
+  return process.env.DATABASE_URL?.trim() || undefined;
 }
 
 export function hasSqlConfig(): boolean {
@@ -29,30 +23,69 @@ export function hasSqlConfig(): boolean {
   );
 }
 
+function createMockPool(): Pool {
+  return {
+    query: async () => ({ rows: [] }),
+    connect: async () => ({ query: async () => ({ rows: [] }), release: () => {} }),
+  } as unknown as Pool;
+}
+
+function createMockDb(): Database {
+  const noOp = {
+    findMany: async () => [],
+    findFirst: async () => null,
+    findUnique: async () => null,
+    create: async (d?: { data?: unknown }) => d?.data ?? {},
+    update: async (d?: { data?: unknown }) => d?.data ?? {},
+    delete: async () => ({}),
+  };
+  return new Proxy(
+    {},
+    {
+      get: (_, prop) =>
+        prop === 'query'
+          ? new Proxy({}, { get: () => noOp })
+          : async () => [],
+    }
+  ) as unknown as Database;
+}
+
 function getPool(): Pool {
   if (!globalForDb.__loboPgPool) {
-    const useSsl = process.env.SQL_SSL === 'true';
-    const connectionString = netlifyConnection();
-    globalForDb.__loboPgPool = new Pool({
-      ...(connectionString ? { connectionString } : {
-        host: process.env.SQL_HOST,
-        port: Number(process.env.SQL_PORT || 5432),
-        user: process.env.SQL_USER,
-        password: process.env.SQL_PASSWORD,
-        database: process.env.SQL_DB_NAME,
-        ssl: useSsl ? { rejectUnauthorized: false } : false,
-      }),
-      max: 5,
-      idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 5_000,
-    });
+    try {
+      const useSsl = process.env.SQL_SSL === 'true';
+      const connectionString = netlifyConnection();
+      globalForDb.__loboPgPool = new Pool({
+        ...(connectionString
+          ? { connectionString }
+          : {
+              host: process.env.SQL_HOST,
+              port: Number(process.env.SQL_PORT || 5432),
+              user: process.env.SQL_USER,
+              password: process.env.SQL_PASSWORD,
+              database: process.env.SQL_DB_NAME,
+              ssl: useSsl ? { rejectUnauthorized: false } : false,
+            }),
+        max: 5,
+        idleTimeoutMillis: 30_000,
+        connectionTimeoutMillis: 5_000,
+      });
+    } catch {
+      console.warn('[AI Studio] Database not connected — using mock');
+      globalForDb.__loboPgPool = createMockPool();
+    }
   }
   return globalForDb.__loboPgPool;
 }
 
 export function getDb(): Database {
   if (!globalForDb.__loboDb) {
-    globalForDb.__loboDb = drizzle(getPool(), { schema });
+    try {
+      globalForDb.__loboDb = drizzle(getPool(), { schema });
+    } catch {
+      console.warn('[AI Studio] Database not connected — using mock');
+      globalForDb.__loboDb = createMockDb();
+    }
   }
   return globalForDb.__loboDb;
 }
