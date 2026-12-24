@@ -1,0 +1,258 @@
+@import url("unity-theme://default");
+
+/* LOBO Neo-Noir UI Toolkit stylesheet */
+.lobo-topbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 12px 18px;
+    margin-bottom: 12px;
+    background-color: rgba(8, 10, 14, 0.94);
+    border-bottom-width: 2px;
+    border-bottom-color: rgba(245, 166, 72, 0.65);
+    border-radius: 12px;
+}
+
+.lobo-card {
+    padding: 16px 18px;
+    margin-bottom: 12px;
+    background-color: rgba(11, 16, 22, 0.93);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+    border-top-color: rgba(245, 166, 72, 0.34);
+    border-radius: 10px;
+}
+
+.lobo-stamp {
+    align-self: flex-start;
+    padding: 4px 10px;
+    border-width: 2px;
+    border-color: #d94638;
+    border-radius: 4px;
+    color: #f36c5b;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 2px;
+    rotate: -6deg;
+    margin-bottom: 8px;
+    background-color: rgba(120, 20, 16, 0.16);
+}
+
+.lobo-stamp--amber {
+    border-color: #f5a648;
+    color: #f5be73;
+    background-color: rgba(120, 74, 18, 0.18);
+}
+
+.lobo-stamp--teal {
+    border-color: #2dd4bf;
+    color: #7eeadf;
+    background-color: rgba(13, 94, 88, 0.22);
+}
+
+.lobo-chip {
+    padding: 8px 12px;
+    margin-right: 8px;
+    margin-top: 6px;
+    border-radius: 6px;
+    background-color: rgba(26, 24, 21, 0.92);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.lobo-suspect-card {
+    flex-direction: row;
+    align-items: stretch;
+    padding: 10px;
+    margin-bottom: 8px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.07);
+    background-color: rgba(15, 19, 24, 0.88);
+}
+
+.lobo-suspect-card--selected {
+    border-color: rgba(245, 166, 72, 0.72);
+    background-color: rgba(42, 31, 18, 0.90);
+}
+
+.lobo-stress-track {
+    height: 6px;
+    border-radius: 3px;
+    background-color: rgba(40, 44, 52, 0.95);
+    margin-top: 4px;
+    margin-bottom: 6px;
+    overflow: hidden;
+}
+
+.lobo-stress-fill {
+    height: 100%;
+    border-radius: 3px;
+}
+
+.lobo-newspaper {
+    padding: 20px;
+    margin-bottom: 14px;
+    background-color: #e9e0cc;
+    color: #181411;
+    border-width: 2px;
+    border-color: #2c241d;
+    border-radius: 6px;
+}
+
+.lobo-masthead {
+    font-size: 28px;
+    -unity-font-style: bold;
+    color: #14100d;
+    letter-spacing: 3px;
+    -unity-text-align: middle-center;
+    border-top-width: 3px;
+    border-bottom-width: 2px;
+    border-color: #1b1612;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+}
+
+.lobo-news-headline {
+    font-size: 22px;
+    -unity-font-style: bold;
+    color: #110e0c;
+    white-space: normal;
+    margin-top: 8px;
+    margin-bottom: 6px;
+}
+
+.lobo-news-quote {
+    padding: 10px 12px;
+    margin-top: 8px;
+    margin-bottom: 8px;
+    border-left-width: 3px;
+    border-left-color: #9e2a20;
+    background-color: rgba(24, 18, 12, 0.08);
+    color: #241c15;
+    white-space: normal;
+}
+
+.lobo-intro-card {
+    padding: 24px;
+    margin-top: 24px;
+    margin-bottom: 18px;
+    background-color: rgba(8, 10, 14, 0.96);
+    border-width: 1px;
+    border-color: rgba(245, 166, 72, 0.55);
+    border-radius: 12px;
+}
+
+.lobo-vignette {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border-width: 24px;
+    border-color: rgba(140, 18, 16, 0.14);
+}
+
+.unity-base-text-field__input,
+.unity-base-popup-field__input {
+    background-color: rgba(12, 15, 20, 0.96);
+    color: #efe8da;
+    border-color: rgba(245, 166, 72, 0.35);
+    border-radius: 6px;
+    padding: 6px 8px;
+}
+
+.unity-base-field__label {
+    color: #d6c8ad;
+    -unity-font-style: bold;
+    min-width: 120px;
+}
+
+.unity-toggle__text {
+    color: #ebe2d2;
+}
+
+.unity-button:focus {
+    border-width: 2px;
+    border-color: #f5a648;
+}
+
+.lobo-hero-art {
+    height: 156px;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    border-width: 1px;
+    border-color: rgba(245, 166, 72, 0.35);
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.lobo-hero-scrim {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    padding: 14px 16px;
+    justify-content: flex-end;
+    background-color: rgba(6, 10, 14, 0.56);
+}
+
+.lobo-ev-row {
+    flex-direction: row;
+    align-items: flex-start;
+}
+
+.lobo-ev-icon {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    margin-right: 10px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(245, 166, 72, 0.35);
+}
+
+.lobo-uv-panel {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    border-left-width: 3px;
+    border-left-color: #7c6cf6;
+    background-color: rgba(42, 34, 96, 0.34);
+}
+
+.lobo-timeline-row {
+    flex-direction: row;
+    align-items: flex-start;
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    border-radius: 6px;
+    background-color: rgba(16, 20, 26, 0.85);
+    border-left-width: 2px;
+    border-left-color: rgba(245, 166, 72, 0.55);
+}
+
+.lobo-timeline-time {
+    min-width: 58px;
+    margin-right: 10px;
+    color: #f5a648;
+    -unity-font-style: bold;
+}
+
+.lobo-achievement-card {
+    padding: 10px 12px;
+    margin-bottom: 7px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+    background-color: rgba(14, 18, 24, 0.72);
+}
+
+.lobo-achievement-card--unlocked {
+    border-color: rgba(245, 166, 72, 0.65);
+    background-color: rgba(54, 38, 16, 0.45);
+}
+

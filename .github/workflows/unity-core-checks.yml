@@ -1,0 +1,48 @@
+name: Unity core checks
+
+on:
+  push:
+    branches: [main, feat/unity-engine-foundation]
+    paths:
+      - "Unity/Assets/Scripts/Core/**"
+      - "Unity/Assets/Scripts/Runtime/**"
+      - "Unity/Assets/Scripts/Services/**"
+      - "Unity/Assets/Resources/**"
+      - "Unity/Assets/Editor/**"
+      - "Unity/Tools/SmokeTests/**"
+      - "scripts/verify-unity-structure.mjs"
+      - ".github/workflows/unity-core-checks.yml"
+  pull_request:
+    paths:
+      - "Unity/Assets/Scripts/Core/**"
+      - "Unity/Assets/Scripts/Runtime/**"
+      - "Unity/Assets/Scripts/Services/**"
+      - "Unity/Assets/Resources/**"
+      - "Unity/Assets/Editor/**"
+      - "Unity/Tools/SmokeTests/**"
+      - "scripts/verify-unity-structure.mjs"
+      - ".github/workflows/unity-core-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  domain-smoke-tests:
+    name: C# domain regression tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Run deterministic investigation tests
+        run: dotnet run --configuration Release --project Unity/Tools/SmokeTests/Lobo.SmokeTests.csproj
+      - name: Verify Unity player wiring and build config
+        run: node scripts/verify-unity-structure.mjs

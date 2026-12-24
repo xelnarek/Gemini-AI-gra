@@ -1,0 +1,67 @@
+// A real DOM click preserves browser user activation for clipboard/share APIs.
+(function () {
+  'use strict';
+  const validCode = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$/;
+  window.loboRoomInviteUrl = function(code) {
+    if (!validCode.test(code)) return '';
+    return new URL('/unity/index.html?room=' + code, window.location.origin).href;
+  };
+  window.loboCopyRoomInvite = async function(field) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try { await navigator.clipboard.writeText(field.value); return true; }
+      catch (_) { /* browser denied access; provide a selectable fallback */ }
+    }
+    field.focus();
+    field.select();
+    try { field.setSelectionRange(0, field.value.length); } catch (_) {}
+    try { return typeof document.execCommand === 'function' && document.execCommand('copy') === true; }
+    catch (_) { return false; }
+  };
+  window.loboOpenRoomInvite = function(code) {
+    const link = window.loboRoomInviteUrl(code);
+    if (!link) return false;
+    const previous = document.getElementById('lobo-room-invite');
+    if (previous) previous.remove();
+    const panel = document.createElement('dialog');
+    panel.id = 'lobo-room-invite';
+    panel.setAttribute('aria-labelledby', 'lobo-room-title');
+    const add = (tag, text, cls) => {
+      const el = document.createElement(tag);
+      if (text) el.textContent = text;
+      if (cls) el.className = cls;
+      panel.appendChild(el);
+      return el;
+    };
+    const title = add('h2','Zaproś do pokoju'); title.id = 'lobo-room-title';
+    add('p','Podaj znajomym pięcioznakowy kod albo wyślij bezpośredni link.');
+    const codeField=add('input','','lobo-invite-code');
+    codeField.value=code; codeField.readOnly=true; codeField.setAttribute('aria-label','Kod pokoju');
+    const linkField=add('input','','lobo-invite-link');
+    linkField.value=link; linkField.readOnly=true; linkField.setAttribute('aria-label','Link zaproszenia');
+    const status=add('p','','lobo-invite-status'); status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
+    function button(label, fn, cls) {
+      const b=add('button',label,cls); b.type='button'; b.addEventListener('click',fn); return b;
+    }
+    function copy(field,label) {
+      return async () => {
+        const ok=await window.loboCopyRoomInvite(field);
+        status.textContent=ok?label+' skopiowany.':'Nie udało się skopiować automatycznie. Tekst jest zaznaczony — przytrzymaj go i wybierz Kopiuj.';
+      };
+    }
+    button('Kopiuj kod',copy(codeField,'Kod'));
+    button('Kopiuj link',copy(linkField,'Link'),'lobo-invite-primary');
+    if (typeof navigator.share === 'function') {
+      button('Udostępnij…',async()=>{
+        try { await navigator.share({title:'LOBO – pokój '+code,text:'Dołącz do pokoju '+code,url:link}); }
+        catch (error) { if (error?.name !== 'AbortError') status.textContent='Udostępnianie niedostępne. Użyj Kopiuj link.'; }
+      });
+    }
+    const dismiss=()=>{ if (typeof panel.close==='function' && panel.open) panel.close(); panel.remove(); };
+    button('Wróć do gry',dismiss,'lobo-invite-close');
+    panel.addEventListener('cancel',event=>{event.preventDefault();dismiss();});
+    panel.addEventListener('close',()=>panel.remove());
+    document.body.appendChild(panel);
+    if (typeof panel.showModal==='function') panel.showModal(); else panel.setAttribute('open','');
+    return true;
+  };
+})();

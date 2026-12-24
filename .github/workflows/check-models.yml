@@ -1,0 +1,25 @@
+name: Check Gemini model availability
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List supported model names without generating content
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=500', {
+            headers:{'x-goog-api-key': process.env.GEMINI_API_KEY.trim()}, redirect:'error'
+          });
+          const data = await r.json();
+          if (!r.ok) {
+            const reason=data.error?.details?.find(d=>d.reason)?.reason;
+            throw new Error('Model catalog HTTP '+r.status+' '+(/^[A-Z_]+$/.test(reason)?reason:''));
+          }
+          for (const {name} of data.models) {
+            if (/^models\/gemini-[a-z0-9.-]+$/.test(name) && /flash|helium|tts/.test(name)) console.log('Model',name);
+          }
+          JS

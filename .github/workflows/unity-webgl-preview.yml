@@ -1,0 +1,256 @@
+name: LOBO Netlify
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Unity/Assets/**"
+      - "Unity/Packages/**"
+      - "Unity/ProjectSettings/**"
+      - "netlify.toml"
+      - "package.json"
+      - "bun.lock"
+      - "next.config.ts"
+      - "public/**"
+      - "netlify/database/**"
+      - "app/**"
+      - "src/**"
+      - "scripts/netlify-env.mjs"
+      - "scripts/prepare-unity-webgl.mjs"
+      - "scripts/verify-unity-hosting.test.mjs"
+      - "scripts/vercel-unity/**"
+      - ".github/workflows/unity-webgl-preview.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "Unity/Assets/**"
+      - "Unity/Packages/**"
+      - "Unity/ProjectSettings/**"
+      - "netlify.toml"
+      - "package.json"
+      - "bun.lock"
+      - "next.config.ts"
+      - "public/**"
+      - "netlify/database/**"
+      - "app/**"
+      - "src/**"
+      - "scripts/netlify-env.mjs"
+      - "scripts/prepare-unity-webgl.mjs"
+      - "scripts/verify-unity-hosting.test.mjs"
+      - "scripts/vercel-unity/**"
+      - ".github/workflows/unity-webgl-preview.yml"
+  workflow_dispatch:
+    inputs:
+      publish_production:
+        description: "Publish to production (uses Netlify production credits)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # PR validation must not replace a queued main release build.
+  group: lobo-unity-webgl-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    # Sync deployment configuration only after the verified Unity WebGL
+    # artifact and immutable package are ready.
+    needs: [webgl, release]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_production == true
+    runs-on: ubuntu-latest
+    outputs:
+      site: ${{ steps.config.outputs.site }}
+      url: ${{ steps.config.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: config
+        run: node scripts/netlify-env.mjs
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          AI_PROVIDER: ${{ secrets.AI_PROVIDER }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          GEMINI_TTS_MODEL: ${{ secrets.GEMINI_TTS_MODEL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
+          NEXT_PUBLIC_FIREBASE_DATABASE_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_DATABASE_ID }}
+          SQL_HOST: ${{ secrets.SQL_HOST }}
+          SQL_PORT: ${{ secrets.SQL_PORT }}
+          SQL_USER: ${{ secrets.SQL_USER }}
+          SQL_PASSWORD: ${{ secrets.SQL_PASSWORD }}
+          SQL_DB_NAME: ${{ secrets.SQL_DB_NAME }}
+          SQL_SSL: ${{ secrets.SQL_SSL }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+
+  webgl:
+    name: Build Unity WebGL
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Test WebGL deployment validation
+        run: node --test scripts/verify-unity-hosting.test.mjs
+
+      - name: Check required repository secrets
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        run: |
+          missing=()
+          [ -n "$UNITY_LICENSE" ] || [ -n "$UNITY_SERIAL" ] || missing+=("UNITY_LICENSE (Personal) or UNITY_SERIAL (Professional)")
+          [ -n "$UNITY_EMAIL" ] || missing+=("UNITY_EMAIL")
+          [ -n "$UNITY_PASSWORD" ] || missing+=("UNITY_PASSWORD")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf 'Missing GitHub repository secrets: %s\n' "${missing[*]}"
+            echo "Configure a Unity license before running this workflow."
+            exit 1
+          fi
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: Unity/Library
+          key: Unity-WebGL-6000.6.12f1-${{ hashFiles('Unity/Assets/**', 'Unity/Packages/**', 'Unity/ProjectSettings/**') }}
+          restore-keys: |
+            Unity-WebGL-6000.6.12f1-
+
+      - name: Build Unity WebGL
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          projectPath: Unity
+          unityVersion: 6000.6.12f1
+          targetPlatform: WebGL
+          customImage: unityci/editor:ubuntu-6000.6.12f1-webgl-4
+          buildMethod: Lobo.UnityEditor.LoboBuild.BuildWebGl
+
+      - name: Verify Unity Editor build output
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq '<base href="/unity/">' public/unity/index.html
+          test -n "$(find public/unity -type f -name '*.loader.js' -print -quit)"
+          test -n "$(find public/unity -type f -name '*.wasm' -print -quit)"
+          test -n "$(find public/unity -type f -name '*.data' -print -quit)"
+          echo "Unity WebGL build created:"
+          du -sh public/unity
+          find public/unity -maxdepth 3 -type f | head -50
+
+      - name: Stamp and verify the exact source commit
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" public/unity
+          node scripts/prepare-unity-webgl.mjs --stamp
+
+      - name: Upload Unity WebGL build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LOBO-Unity-WebGL
+          path: public/unity
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Package verified WebGL release
+    needs: webgl
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: LOBO-Unity-WebGL
+          path: public/unity
+      - run: node scripts/prepare-unity-webgl.mjs --check
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - name: Package server-only deterministic archive
+        run: |
+          bunx --package=esbuild@0.27.0 esbuild src/lib/archive-engine.ts --bundle --platform=node --format=esm --minify --outfile=/tmp/LOBO-Archive-Engine.mjs
+          LOBO_ARCHIVE_ENGINE=/tmp/LOBO-Archive-Engine.mjs node --test scripts/vercel-unity/gateway.test.mjs
+          (cd /tmp && sha256sum LOBO-Archive-Engine.mjs > LOBO-Archive-Engine.sha256)
+      - name: Create immutable commit-specific package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="unity-webgl-${GITHUB_SHA}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            mkdir -p /tmp/lobo-existing
+            gh release download "$TAG" --pattern 'LOBO-Unity-WebGL*' --pattern 'LOBO-Archive-Engine*' --dir /tmp/lobo-existing
+            (cd /tmp/lobo-existing && sha256sum -c LOBO-Unity-WebGL.sha256 && sha256sum -c LOBO-Archive-Engine.sha256)
+            unzip -p /tmp/lobo-existing/LOBO-Unity-WebGL.zip unity-build.json | jq -e --arg sha "$GITHUB_SHA" '.commit == $sha'
+          else
+            (cd public/unity && zip -q -r /tmp/LOBO-Unity-WebGL.zip .)
+            (cd /tmp && sha256sum LOBO-Unity-WebGL.zip > LOBO-Unity-WebGL.sha256)
+            gh release create "$TAG" /tmp/LOBO-Unity-WebGL.zip /tmp/LOBO-Unity-WebGL.sha256 /tmp/LOBO-Archive-Engine.mjs /tmp/LOBO-Archive-Engine.sha256 \
+              --target "$GITHUB_SHA" --title "LOBO Unity WebGL ${GITHUB_SHA:0:7}" \
+              --notes "Verified WebGL player for source commit ${GITHUB_SHA}. Includes a server-only deterministic archive engine for Vercel. Never place the engine in public/unity." \
+              --prerelease --latest=false
+          fi
+
+  publish:
+    needs: [configure, webgl, release]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_production == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: LOBO-Unity-WebGL
+          path: public/unity
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: npm install --global netlify-cli@latest
+      - name: Publish Next.js with Unity
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ needs.configure.outputs.site }}
+        run: node scripts/netlify-env.mjs --deploy
+      - name: Verify public routes
+        env:
+          URL: ${{ needs.configure.outputs.url }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 "$URL/" -o /tmp/game.html
+          curl -fsSL --retry 5 "$URL/unity/" -o /tmp/player.html
+          grep -q 'createUnityInstance' /tmp/player.html
+          curl -fsSL "$URL/unity/Build/unity.loader.js" -o /tmp/loader.js
+          curl -fsSI "$URL/unity/Build/unity.wasm" | grep -iq 'content-type: application/wasm'
+          curl -fsSL "$URL/api/health" | jq -e '{encryptionConfigured,geminiConfigured,openaiConfigured,firebaseConfigured,sqlConfigured,ttsConfigured} | ., all'
+          curl -fsSL "$URL/api/archive?scope=leaderboard" | jq -e '.leaderboard | type == "array"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$URL/api/archive")" = 401
+          echo "$URL/ and $URL/unity/" >> "$GITHUB_STEP_SUMMARY"

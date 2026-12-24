@@ -1,0 +1,13 @@
+[build]
+  command = "node scripts/prepare-unity-webgl.mjs && bun run build"
+  publish = ".next"
+
+[[headers]]
+  for = "/unity/*"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/unity/Build/*.wasm"
+  [headers.values]
+    Content-Type = "application/wasm"

@@ -1,0 +1,6 @@
+{
+  "name": "Lobo game",
+  "description": "Mroczna gra śledcza i imprezowa neo-noir bez kart dla 1–12 graczy (PL) z trybem solo offline, tajnymi aktami i lektorem AI.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

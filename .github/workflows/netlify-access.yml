@@ -1,0 +1,17 @@
+name: Check LOBO production access
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify anonymous access to the game and protected archives
+        run: |
+          set -euo pipefail
+          url=https://lobo-gam-1506803969.netlify.app
+          curl -fsSL "$url/" -o /dev/null
+          curl -fsSL "$url/unity/" -o /tmp/player.html
+          grep -q 'createUnityInstance' /tmp/player.html
+          curl -fsSL "$url/api/archive?scope=leaderboard" | jq -e '.leaderboard | type == "array"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/api/archive")" = 401

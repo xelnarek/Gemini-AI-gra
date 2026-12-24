@@ -1,0 +1,60 @@
+{
+  "buildCommand": "node build.mjs",
+  "outputDirectory": "public",
+  "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "client",
+          "value": "web"
+        }
+      ],
+      "destination": "https://lobo-gam-1506803969.netlify.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "room"
+        }
+      ],
+      "destination": "https://lobo-gam-1506803969.netlify.app/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "destination": "/unity/index.html",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/gateway?route=:path*"
+    },
+    {
+      "source": "/unity",
+      "destination": "/unity/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/unity/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "api/gateway.mjs": {
+      "maxDuration": 60
+    }
+  }
+}

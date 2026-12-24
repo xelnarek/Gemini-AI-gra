@@ -1,0 +1,180 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function roomExists(roomCode) {
+      return existsAfter(/databases/$(database)/documents/rooms/$(roomCode));
+    }
+
+    function isRoomMember(roomCode) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid));
+    }
+
+    function isActivePlayer(roomCode) {
+      return isRoomMember(roomCode)
+        && get(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid)).data.isSpectator == false;
+    }
+
+    function isHost(roomCode) {
+      return isSignedIn()
+        && get(/databases/$(database)/documents/rooms/$(roomCode)).data.hostUid == request.auth.uid;
+    }
+
+    match /rooms/{code} {
+      // Room codes are shared in the lobby; require Firebase anonymous auth before reading them.
+      // Joining uses a direct room-code lookup; room enumeration is blocked.
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn()
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.code == code
+        && code.matches('^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$');
+      allow update: if isHost(code);
+      allow delete: if isHost(code);
+
+      match /players/{playerId} {
+        // A joining user can inspect only its own player document before joining.
+        // Existing room members can read the roster; outsiders cannot enumerate it.
+        allow read: if isSignedIn()
+          && (isHost(code) || isRoomMember(code) || request.auth.uid == playerId);
+        allow create: if isSignedIn()
+          && roomExists(code)
+          && playerId == request.auth.uid
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.isHost is bool
+          && request.resource.data.isSpectator is bool
+          && request.resource.data.isSpectator
+            == (getAfter(/databases/$(database)/documents/rooms/$(code)).data.phase != 'lobby')
+          && (
+            request.resource.data.isHost == false
+            || (request.resource.data.isHost == true
+              && getAfter(/databases/$(database)/documents/rooms/$(code)).data.hostUid == request.auth.uid)
+          )
+          && request.resource.data.nick is string
+          && request.resource.data.nick.size() <= 40;
+        allow update: if isHost(code)
+          || (
+            isSignedIn()
+            && resource.data.uid == request.auth.uid
+            && playerId == request.auth.uid
+            && request.resource.data.uid == resource.data.uid
+            && request.resource.data.isHost == resource.data.isHost
+            && request.resource.data.isSpectator == resource.data.isSpectator
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'nick', 'trait', 'avatar', 'color', 'itemUsed', 'abilityUsed'
+            ])
+            // Consumables may only move from unused to used; they cannot be reset by a player.
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['itemUsed'])
+              || (resource.data.itemUsed == false && request.resource.data.itemUsed == true))
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['abilityUsed'])
+              || (resource.data.abilityUsed == false && request.resource.data.abilityUsed == true))
+          );
+        allow delete: if isSignedIn()
+          && (isHost(code) || (playerId == request.auth.uid && resource.data.uid == request.auth.uid));
+      }
+
+      match /votes/{voterUid} {
+        // Secret mode: only the host and the voter can read a ballot.
+        // Public mode is explicit and follows settings.voteStyle.
+        allow get: if isSignedIn()
+          && (isHost(code) || request.auth.uid == voterUid
+            || (isRoomMember(code)
+              && get(/databases/$(database)/documents/rooms/$(code)).data.settings.voteStyle == 'jawne'));
+        allow list: if isHost(code)
+          || (isRoomMember(code)
+            && get(/databases/$(database)/documents/rooms/$(code)).data.settings.voteStyle == 'jawne');
+        allow create, update: if isActivePlayer(code)
+          && voterUid == request.auth.uid
+          && request.resource.data.keys().hasAll(['targetUid', 'answers', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['targetUid', 'answers', 'updatedAt'])
+          && request.resource.data.targetUid is string
+          && request.resource.data.targetUid.size() <= 128
+          && request.resource.data.answers is map
+          && request.resource.data.answers.size() <= 5
+          && request.resource.data.answers.values().toSet().hasOnly([0, 1, 2, 3])
+          && request.resource.data.updatedAt is number
+          && (request.resource.data.targetUid == ''
+            || (exists(/databases/$(database)/documents/rooms/$(code)/players/$(request.resource.data.targetUid))
+              && get(/databases/$(database)/documents/rooms/$(code)/players/$(request.resource.data.targetUid)).data.isSpectator == false
+              && (get(/databases/$(database)/documents/rooms/$(code)).data.phase != 'runoff'
+                || request.resource.data.targetUid in get(/databases/$(database)/documents/rooms/$(code)).data.tieBreakerCandidates)));
+        allow delete: if isHost(code);
+      }
+
+      match /secrets/{secretUid} {
+        allow read: if isSignedIn() && request.auth.uid == secretUid;
+        allow create, update: if isHost(code)
+          && request.resource.data.keys().hasOnly([
+            'gameId',
+            'sealedRole',
+            'sealedLeaks',
+            'updatedAt'
+          ]);
+        allow delete: if isHost(code);
+      }
+
+      match /actions/{actionId} {
+        allow create: if isActivePlayer(code)
+          && request.resource.data.keys().hasAll([
+            'fromUid',
+            'fromNick',
+            'kind',
+            'text',
+            'round',
+            'processed',
+            'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'fromUid',
+            'fromNick',
+            'kind',
+            'targetUid',
+            'text',
+            'round',
+            'processed',
+            'createdAt'
+          ])
+          && request.resource.data.fromUid == request.auth.uid
+          && request.resource.data.fromNick is string
+          && request.resource.data.fromNick.size() <= 40
+          && request.resource.data.kind in ['report', 'sabotage', 'leak', 'ability', 'item', 'note']
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 200
+          && request.resource.data.round is int
+          && request.resource.data.round >= 1
+          && request.resource.data.round <= 5
+          && request.resource.data.processed == false
+          && request.resource.data.createdAt is number
+          && (
+            !request.resource.data.keys().hasAny(['targetUid'])
+            || (request.resource.data.targetUid is string && request.resource.data.targetUid.size() <= 128)
+          );
+        allow read: if isSignedIn()
+          && (isHost(code) || resource.data.fromUid == request.auth.uid);
+        allow update: if isHost(code)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['processed'])
+          && request.resource.data.processed == true;
+        allow delete: if isHost(code);
+      }
+
+      match /publicEvents/{eventId} {
+        allow read: if isRoomMember(code);
+        allow create: if isActivePlayer(code)
+          && request.resource.data.keys().hasAll(['actorUid', 'actorNick', 'kind', 'text', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['actorUid', 'actorNick', 'kind', 'text', 'createdAt'])
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.actorNick is string
+          && request.resource.data.actorNick.size() <= 40
+          && request.resource.data.kind in ['item_shown', 'ability', 'twist', 'vote', 'system', 'hotseat', 'sabotage']
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 240
+          && request.resource.data.createdAt is number;
+        allow delete: if isHost(code);
+      }
+    }
+  }
+}
